@@ -1,0 +1,53 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# Test & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE / OS
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+
+# Environment variables (may contain OPNsense API credentials)
+.env
+
+# Uploaded config files left over from manual testing
+uploads/
+*.exp
+
+# Private firewall exports. Keep synthetic fixtures in sample_configs/ visible.
+/fortigate_show full-configuration.txt
+/FotiGate_FW_Sample.conf.txt
+
+# Internal notes and verification results
+/BUG_REGISTER.md
+/PROJECT_STATE.md
+/DESIGN.md
+/FORTIGATE_VDOM_GUIDE.md
+/FORTIGATE_VERIFICATION.md
+/lab/README.md
+/lab/traffic_matrix.md
+
+# Academic reports, screenshots and build artefacts
+/report/
+
+# Local development tools and logs
+/.agents/
+/data/*.log
