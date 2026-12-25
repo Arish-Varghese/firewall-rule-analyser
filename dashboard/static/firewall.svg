@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-202 -76 404 172" color="#215af0">
+  <!-- Reuse a single mesh for both policy layers and the missing page illustration. -->
+  <defs>
+    <path id="spoke" d="M70 0 192 35"/>
+    <g id="sector">
+      <use href="#spoke"/>
+      <use href="#spoke" transform="rotate(2.5)"/>
+      <use href="#spoke" transform="rotate(5)"/>
+      <use href="#spoke" transform="rotate(7.5)"/>
+    </g>
+    <g id="quadrant">
+      <use href="#sector"/>
+      <use href="#sector" transform="rotate(10)"/>
+      <use href="#sector" transform="rotate(20)"/>
+      <use href="#sector" transform="rotate(30)"/>
+      <use href="#sector" transform="rotate(40)"/>
+      <use href="#sector" transform="rotate(50)"/>
+      <use href="#sector" transform="rotate(60)"/>
+      <use href="#sector" transform="rotate(70)"/>
+      <use href="#sector" transform="rotate(80)"/>
+    </g>
+    <linearGradient id="shine">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".35" stop-color="white" stop-opacity=".54"/>
+      <stop offset=".86" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="ribs" width="4" height="24" patternUnits="userSpaceOnUse">
+      <path stroke="white" opacity=".32" d="M1 0v24"/>
+    </pattern>
+    <path id="rim" d="M-195 0a195 71 0 0 0 390 0v18a195 71 0 0 1-390 0Z"/>
+  </defs>
+  <g id="layer" fill="currentColor">
+    <path d="M-70 0a70 25 0 0 1 140 0v14a70 25 0 0 0-140 0Z" opacity=".55"/>
+    <use href="#rim" opacity=".92"/>
+    <use href="#rim" fill="url(#shine)"/>
+    <use href="#rim" fill="url(#ribs)"/>
+    <g transform="scale(1 .3641)" fill="none" stroke="currentColor" stroke-width="1.4">
+      <circle r="132.5" stroke-width="125" opacity=".25"/>
+      <g opacity=".66">
+        <circle r="70"/><circle r="76"/><circle r="82"/><circle r="88"/>
+        <circle r="94"/><circle r="100"/><circle r="106"/><circle r="112"/>
+        <circle r="118"/><circle r="124"/><circle r="130"/><circle r="136"/>
+        <circle r="142"/><circle r="148"/><circle r="154"/><circle r="160"/>
+        <circle r="166"/><circle r="172"/><circle r="178"/><circle r="184"/>
+        <circle r="190"/><circle r="195"/>
+      </g>
+      <g opacity=".55" stroke-width=".96">
+        <use href="#quadrant"/>
+        <use href="#quadrant" transform="rotate(90)"/>
+        <use href="#quadrant" transform="rotate(180)"/>
+        <use href="#quadrant" transform="rotate(270)"/>
+      </g>
+      <circle r="194" stroke-width="2.5" stroke="white" opacity=".7"/>
+      <circle r="72" stroke-width="4" stroke="white" opacity=".65"/>
+    </g>
+    <path d="M-195 18a195 71 0 0 0 390 0" stroke="currentColor" fill="none"/>
+  </g>
+</svg>

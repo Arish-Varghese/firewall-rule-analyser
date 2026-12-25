@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="start-layout">
+  <section class="upload-card" aria-labelledby="upload-title">
+    <div class="eyebrow"><i class="vendor-mark" aria-hidden="true"></i>FortiGate</div>
+    <h1 id="upload-title">Firewall Security <span>Audit Tool</span></h1>
+    <p>Find conflicting rules, exposed services and policies that never run. Review suggested changes before you apply them.</p>
+
+    <div id="uploadDropzone">
+      <form action="{{ url_for('upload') }}" method="POST" enctype="multipart/form-data" id="uploadForm">
+        <div class="file-picker">
+          <input class="visually-hidden" type="file" id="config_file" name="config_file" accept=".xml,.txt,.conf,.cfg" aria-describedby="formats" required>
+          <label for="config_file">
+            <span id="file-prompt" class="btn primary">{{ icon('upload') }} Choose configuration</span>
+            <span id="selectedFile" aria-live="polite"></span>
+          </label>
+          <button type="button" hidden id="clear-file" aria-label="Remove selected file">{{ icon('x') }}</button>
+        </div>
+        <button class="btn primary analyse" type="submit">Analyse configuration {{ icon('arrow') }}</button>
+      </form>
+      <form class="sample-form" action="{{ url_for('upload') }}" method="POST" aria-label="1 sample configuration">
+        <input type="hidden" name="sample_vendor" value="fortigate">
+        <button type="submit" class="sample">Try the sample {{ icon('arrow') }}</button>
+      </form>
+      <span id="formats">Or drop a file here · TXT, CONF, CFG or XML · Up to 16 MB</span>
+    </div>
+  </section>
+
+  {% include "_rule_path.html" %}
+</div>
+
+<section class="process" aria-label="What the audit covers">
+  <div>{{ icon('layers') }}<div><h2>Inspect the policy</h2><p>Read rules in the order they run.</p></div></div>
+  <div>{{ icon('search') }}<div><h2>Explore findings</h2><p>Trace each issue to the rules involved.</p></div></div>
+  <div>{{ icon('download') }}<div><h2>Review and export</h2><p>Save your report as JSON or CSV.</p></div></div>
+</section>
+
+<dialog id="guide" class="panel" aria-labelledby="guide-title">
+  <div class="section-head">
+    <h2 id="guide-title">How it works</h2>
+    <button type="button" class="dismiss" aria-label="Close">{{ icon('x') }}</button>
+  </div>
+  <ol>
+    <li><strong>Choose a configuration</strong>Use a FortiGate text export or open the sample. The analyser processes the file locally.</li>
+    <li><strong>Review the findings</strong>Start with the score and charts. Open a finding to see the rules involved and why they were flagged.</li>
+    <li><strong>Decide what to change</strong>Check each recommendation against your policy. Export a copy for your records.</li>
+  </ol>
+  <div class="example">
+    <span class="pill amber">Needs review</span>
+    <p>In the sample, policy 1 allows the same traffic that policy 4 denies. Find the pair under Anomalies and check which rule matches first.</p>
+  </div>
+</dialog>
+{% endblock %}

@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block title %}{{ data.filename }} · Firewall Security Audit Tool{% endblock %}
+
+{% macro donut(id, title, counts, categories, total, target) %}
+<section class="panel chart" id="{{ id }}" aria-label="{{ title }}">
+  <div class="section-head">
+    <h2>{{ title }}</h2>
+    <button type="button" class="link" data-view="{{ target }}" aria-label="View details for {{ title|lower }}">View details {{ icon('arrow') }}</button>
+  </div>
+  <div class="distribution">
+    <div class="ring" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        {% if total == 0 %}
+        <circle cx="100" cy="100" r="84" stroke="var(--control)"/>
+        {% else %}
+        {% set arc = namespace(offset=0) %}
+        {% for key, label, colour in categories %}
+          {% set share = counts[key] * 100 / total %}
+          {% if share %}
+            {# Cap the space between segments so even small slices stay visible. #}
+            {% set gap = 0 if share == 100 else [0.9, share * 0.25]|min %}
+            <circle cx="100" cy="100" r="84" pathLength="100" data-slice="{{ key }}"
+                    stroke="{{ colour }}" stroke-dasharray="{{ share - gap }} {{ 100 - share + gap }}"
+                    stroke-dashoffset="{{ -arc.offset - gap / 2 }}"/>
+            {% set arc.offset = arc.offset + share %}
+          {% endif %}
+        {% endfor %}
+        {% endif %}
+      </svg>
+      <div class="ring-label"><strong>{{ total }}</strong><span>Total</span></div>
+    </div>
+    <ul class="legend">
+    {% for key, label, colour in categories %}
+      <li>
+        <button type="button" data-filter="{{ key }}" data-view="{{ target }}" style="--swatch:{{ colour }}"
+                {% if not counts[key] %}disabled{% endif %}>
+          <span>{{ label }}</span>
+          <strong>{{ counts[key] }}</strong>
+          <small>{{ '%g'|format((counts[key] * 100 / total)|round(1)) if total else 0 }}%</small>
+        </button>
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endmacro %}
+
+{% macro tools(title, list_id, options=[]) %}
+<div class="list-tools">
+  <h2>{{ title }}</h2>
+  {% if options %}
+  <select aria-label="Filter {{ title|lower }}" data-select="{{ list_id }}">
+    <option value="">All {{ 'types' if list_id == 'anomalies' else 'severities' }}</option>
+    {% for key, label, colour in options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <label class="search">{{ icon('search') }}
+    <input type="search" placeholder="Search {{ title|lower }}" aria-label="Search {{ title|lower }}">
+  </label>
+</div>
+{% endmacro %}
+
+{% block content %}
+{% set vendor = {'cisco_asa':'Cisco ASA','opnsense':'OPNsense','fortigate':'FortiGate','sonicwall':'SonicWall'}.get(data.vendor, data.vendor|title) %}
+<div class="report-head">
+  <div>
+    <h1>{{ vendor }} audit</h1>
+    <div class="meta">
+      <span>{{ icon('file') }}{{ data.filename }}</span>
+      <span>Firewall hostname <strong>{{ data.hostname or 'Not provided' }}</strong></span>
+      {% if data.vdom and not domains %}<span>VDOM <strong>{{ data.vdom }}</strong></span>{% endif %}
+    </div>
+  </div>
+  {% if domains %}
+  <form method="get" action="{{ url_for('results') }}" class="domain">
+    <label for="audit-vdom">Virtual domain · {{ domains|length }} domains, {{ policy_count }} policies</label>
+    <select id="audit-vdom" name="vdom">
+      {% for name, report in domains.items() %}
+      <option value="{{ name }}" {% if name == selected_vdom %}selected{% endif %}>{{ name }} · {{ report.policy_count }} {{ 'policy' if report.policy_count == 1 else 'policies' }}{% if report.errors %} · incomplete{% endif %}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn secondary">View domain</button>
+  </form>
+  {% endif %}
+</div>
+{% if data.errors %}
+<section class="panel error-panel">
+  {{ icon('warning') }}
+  <h2>Incomplete audit for VDOM {{ data.vdom }}</h2>
+  <p>{{ data.policy_count }} policies read. Resolve these definitions to generate this domain's score and proposed rules.</p>
+  <ul>{% for error in data.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</section>
+{% else %}
+{% set score = data.recommendations.original_scorecard %}
+{% set actions = data.recommendations.actions %}
+{% set anomalies = [
+  ('shadowing', 'Shadowing', 'var(--cobalt)'), ('correlation', 'Correlation', 'var(--blue)'),
+  ('redundancy', 'Redundancy', 'var(--cyan)'), ('exact_duplicate', 'Exact duplicate', 'var(--violet)'),
+  ('generalisation', 'Generalisation', 'var(--ochre)')
+] %}
+{% set severities = [('Critical','Critical','var(--red)'), ('High','High','var(--orange)'), ('Medium','Medium','var(--ochre)'), ('Low','Low','var(--blue)')] %}
+<section class="panel metrics" aria-label="Audit summary">
+  <button type="button" data-view="overview" aria-controls="breakdown" title="Show score breakdown">
+    <strong>{{ score.score }}<small> / 100</small> <span class="pill grade-{{ score.grade }}">Grade {{ score.grade }}</span></strong>
+    <span>Hygiene Score {{ icon('arrow') }}</span>
+  </button>
+  <button type="button" data-view="rules" aria-controls="rules" title="View active policies">
+    <strong>{{ score.active_rules }} <small>{{ score.total_rules - score.active_rules }} disabled</small></strong>
+    <span>Active policies {{ icon('arrow') }}</span>
+  </button>
+  <button type="button" data-view="anomalies" aria-controls="anomalies" title="View all anomalies">
+    <strong>{{ data.anomalies|length }} <small>{{ score.anomalous_percentage }}% of rules</small></strong>
+    <span>Anomalies {{ icon('arrow') }}</span>
+  </button>
+  <button type="button" data-view="vulns" aria-controls="vulns" title="View all vulnerabilities">
+    <strong>{{ data.vulnerabilities|length }} <small>{{ score.vuln_counts.Critical }} critical</small></strong>
+    <span>Vulnerabilities {{ icon('arrow') }}</span>
+  </button>
+</section>
+
+<div class="tabs" role="tablist" aria-label="Report sections">
+  {% for key, title, short, glyph in [('overview','Executive Overview','Overview','grid'),('rules','Canonical Rules','Rules','table'),('anomalies','Anomalies','Anomalies','warning'),('vulns','Vulnerabilities','Risks','bug'),('diff','Recommendations','Actions','list')] %}
+  <button id="{{ key }}-tab" type="button" role="tab" aria-controls="{{ key }}"
+          aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+    {{ icon(glyph) }}<span class="tab-full">{{ title }}</span><span class="tab-short">{{ short }}</span>
+  </button>
+  {% endfor %}
+</div>
+
+<section role="tabpanel" id="overview" aria-labelledby="overview-tab">
+  <div class="charts">
+    {{ donut('anomalyChartDiv','Anomaly types',score.anomaly_counts,anomalies,data.anomalies|length,'anomalies') }}
+    {{ donut('vulnChartDiv','Vulnerability severity',score.vuln_counts,severities,data.vulnerabilities|length,'vulns') }}
+  </div>
+  <details class="panel breakdown" id="breakdown" open>
+    <summary>{{ icon('chart') }} Score breakdown <span>{{ '−' if score.deductions.total_deductions }}{{ score.deductions.total_deductions }} points</span>{{ icon('down') }}</summary>
+    <div class="score-columns">
+      <section>
+        <h3>Hygiene score</h3>
+        <dl>
+          <dt>Starting score</dt><dd>100</dd>
+          <dt>Anomaly deductions</dt><dd>{{ -score.deductions.anomaly_deductions }}</dd>
+          <dt>Security deductions</dt><dd>{{ -score.deductions.vuln_deductions }}</dd>
+          <dt><strong>Final score</strong> (minimum 0)</dt><dd><strong>{{ score.score }}</strong></dd>
+        </dl>
+      </section>
+      {% for category, weights in [('Points per anomaly', anomaly_weights), ('Points per security finding', security_weights)] %}
+      <section>
+        <h3>{{ category }}</h3>
+        <dl>
+          {# Share a row only when the supplied point values match. #}
+          {% for points, entries in weights.items()|groupby(1)|reverse %}
+          <dt>{% for name, weight in entries %}{{ name|replace('_',' ')|capitalize }}{{ ' / ' if not loop.last }}{% endfor %}</dt>
+          <dd>{{ points }}</dd>
+          {% endfor %}
+        </dl>
+      </section>
+      {% endfor %}
+    </div>
+  </details>
+</section>
+
+<section hidden role="tabpanel" id="rules" aria-labelledby="rules-tab" class="panel listing">
+  {% set groups = [('active', data.rules|selectattr('enabled')|list), ('disabled', data.rules|rejectattr('enabled')|list)] %}
+  {% set id_label = 'Policy ID' if data.vdom else 'Rule #' %}
+  {% set service_label = 'Service matches' if data.vdom else 'Protocol' %}
+  <div class="list-tools">
+    <div role="tablist" class="subtabs" aria-label="Rule status">
+    {% for status, rows in groups %}
+      <button id="tab-{{ status }}" role="tab" aria-controls="rules-{{ status }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+              tabindex="{{ 0 if loop.first else -1 }}">{{ status|capitalize }} ({{ rows|length }})</button>
+    {% endfor %}
+    </div>
+    <label class="search">{{ icon('search') }}<input type="search" placeholder="Search rules" aria-label="Search rules"></label>
+  </div>
+  {% for status, rows in groups %}
+  <div role="tabpanel" id="rules-{{ status }}" aria-labelledby="tab-{{ status }}" {% if not loop.first %}hidden{% endif %}>
+    <div class="table-wrap" tabindex="0">
+      <table class="rules-table {{ 'forti' if data.vdom }}" aria-label="{{ status|capitalize }} rules">
+        <thead>
+          <tr>
+            <th>{{ id_label }}</th><th>Interface</th><th>{{ service_label }}</th><th>Source</th>
+            {% if not data.vdom %}<th>Src port</th>{% endif %}
+            <th>Destination</th>
+            {% if not data.vdom %}<th>Dst port</th>{% endif %}
+            <th>Action</th><th>Log</th><th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+          <tr data-row>
+            <td data-label="{{ id_label }}"><strong>{{ r.position }}</strong></td>
+            <td data-label="Interface">{{ r.interface }}</td>
+            <td data-label="{{ service_label }}">{% if data.vdom %}{{ r.service_names|join(', ') }}<small>{{ r.service_summary }}</small>{% else %}{{ r.protocol|upper }}{% endif %}</td>
+            <td data-label="Source"><code>{{ r.source }}</code></td>
+            {% if not data.vdom %}<td data-label="Src port">{{ r.src_port }}</td>{% endif %}
+            <td data-label="Destination"><code>{{ r.destination }}</code></td>
+            {% if not data.vdom %}<td data-label="Dst port">{{ r.dst_port }}</td>{% endif %}
+            <td data-label="Action"><span class="pill {{ 'teal' if r.action == 'allow' else 'rose' }}">{{ r.action|upper }}</span></td>
+            <td data-label="Log">{{ r.log_mode if data.vdom else ('On' if r.log else 'Off') }}</td>
+            <td data-label="Description"><div>{% if r.policy_name %}<strong>{{ r.policy_name }}</strong> {% endif %}{{ r.description or ('—' if not r.policy_name else '') }}</div></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not rows %}<p class="empty">No {{ status }} rules.</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<section hidden class="panel listing" role="tabpanel" id="anomalies" aria-labelledby="anomalies-tab">
+  {{ tools('Anomalies','anomalies',anomalies) }}
+  {% for a in data.anomalies %}
+  <details class="finding" data-row="{{ a.type }}">
+    <summary>
+      <span class="pill purple">{{ a.type|replace('_',' ')|capitalize }}</span>
+      <strong>Rule {{ a.rule_j.position }} vs Rule {{ a.rule_i.position }}</strong>
+      <span>{{ a.explanation }}</span>
+      {{ icon('down') }}
+    </summary>
+    <div class="comparison">
+      {% for rule in [a.rule_i, a.rule_j] %}
+      <div>
+        <h3>{{ 'Earlier' if loop.first else 'Later' }} · Rule {{ rule.position }} <span class="pill {{ 'teal' if rule.action == 'allow' else 'rose' }}">{{ rule.action|upper }}</span></h3>
+        <code>{{ rule.source }} → {{ rule.destination }}</code>
+        <p>{{ rule.interface }} · {{ rule.service_summary|default(rule.protocol|upper ~ ' / ' ~ rule.dst_port) }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+  {% else %}<p class="empty">No anomalies found in the rules compared.</p>{% endfor %}
+</section>
+
+<section hidden class="panel listing" role="tabpanel" id="vulns" aria-labelledby="vulns-tab">
+  {{ tools('Vulnerabilities','vulns',severities) }}
+  {% for v in data.vulnerabilities %}
+  <details class="finding" data-row="{{ v.severity }}">
+    <summary>
+      <span class="pill severity-{{ v.severity }}">{{ v.severity }}</span>
+      <strong>{% if v.rule_position is not none %}Rule {{ v.rule_position }}{% else %}Global{% endif %}</strong>
+      <span>{{ v.check }}</span>
+      {{ icon('down') }}
+    </summary>
+    <div class="comparison">
+      <div><h3>Risk analysis</h3>{{ v.explanation }}</div>
+      <div><h3>Remediation</h3>{{ v.remediation }}</div>
+    </div>
+  </details>
+  {% else %}<p class="empty">No vulnerabilities identified in the checks performed.</p>{% endfor %}
+</section>
+
+<section hidden class="panel listing" role="tabpanel" id="diff" aria-labelledby="diff-tab">
+  {{ tools('Recommended actions','diff') }}
+  {% set badges = {
+    'REMOVE': ('Remove', 'rose'), 'REORDER': ('Shadowed', 'amber'),
+    'REVIEW': ('Review', 'purple'), 'REVIEW_DISABLED': ('Review disabled rule', 'purple'),
+    'ADD_DEFAULT_DENY': ('Add default deny', 'teal'),
+    'ENABLE_DEFAULT_DENY_LOGGING': ('Enable deny logging', 'blue'),
+    'RESTRICT_ANY_ANY': ('Restrict any-to-any', 'rose'),
+    'NARROW_PORT_RANGE': ('Narrow port range', 'amber'),
+    'REVIEW_CLEARTEXT_SERVICE': ('Review cleartext service', 'purple')
+  } %}
+  {% for act in actions %}
+  {% set label, color = badges.get(act.action_type, (act.action_type|replace('_',' ')|capitalize,'blue')) %}
+  <div class="action-row" data-row>
+    <span class="pill {{ color }}">{{ label }}</span>
+    <strong>{% if act.target_rule is not none %}Rule {{ act.target_rule }}{% elif data.vdom %}VDOM {{ data.vdom }}{% else %}Policy list{% endif %}</strong>
+    <p>{{ act.reason }}</p>
+  </div>
+  {% else %}<p class="empty">No actions recommended.</p>{% endfor %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,78 @@
+{% from "_icons.html" import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Firewall Security Audit Tool{% endblock %}</title>
+  <meta name="description" content="Review exported firewall policies for rule conflicts and risky access.">
+  <script>
+    // Set the palette before loading styles so navigation doesn't flash the wrong theme.
+    let theme;
+    try { theme = localStorage.getItem('audit-theme'); } catch {}
+    document.documentElement.dataset.theme = theme === 'dark' || theme === 'light'
+      ? theme : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  </script>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='mark.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+  <script defer src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</head>
+<body class="{% block page_class %}{{ 'workspace' if data is defined else 'landing' }}{% endblock %}">
+  <a class="skip" href="#main-content">Skip to content</a>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="{{ url_for('index') }}" aria-label="Firewall Security Audit Tool home">
+        <img src="{{ url_for('static', filename='mark.svg') }}" alt="" width="36" height="36">
+        <span>Firewall Security Audit Tool</span>
+      </a>
+      {% block actions %}
+      <nav aria-label="Main">
+        {% if data is not defined %}
+        <span class="local-state">{{ icon('lock') }} Local analysis</span>
+        <button class="btn ghost guide-toggle" type="button" aria-haspopup="dialog" aria-label="How it works">
+          {{ icon('help') }}<span>How it works</span>
+        </button>
+        {% else %}
+        <a class="btn secondary" aria-label="New audit" href="{{ url_for('index') }}">{{ icon('plus') }}<span>New audit</span></a>
+        {% endif %}
+        {% if session.get('current_analysis_id') %}
+          {% if data is not defined %}
+          <a class="btn secondary" aria-label="Workspace" href="{{ url_for('results') }}">{{ icon('grid') }}<span>Workspace</span></a>
+          {% endif %}
+          <details class="export">
+            <summary class="btn primary" aria-label="Export report">
+              {{ icon('download') }}<span>Export</span>{{ icon('down') }}
+            </summary>
+            <div class="menu">
+              <a href="{{ url_for('export_json') }}">{{ icon('code') }}JSON Report</a>
+              {% if not (data is defined and data.errors) %}
+              <a href="{{ url_for('export_rules', vdom=selected_vdom|default(none)) }}">{{ icon('table') }}<span>Original rules with findings (CSV){% if domains %} · {{ selected_vdom }}{% endif %}</span></a>
+              {% endif %}
+              {% if domains and not domains.values()|selectattr('errors')|list %}
+              <a href="{{ url_for('export_rules') }}">{{ icon('table') }}All VDOMs (CSV)</a>
+              {% endif %}
+            </div>
+          </details>
+        {% endif %}
+        <button type="button" class="theme-switch" aria-label="Dark mode" aria-pressed="false">
+          {{ icon('sun') }}{{ icon('moon') }}
+        </button>
+      </nav>
+      {% endblock %}
+    </div>
+  </header>
+  {% block notices %}
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <div role="alert" class="container notice {{ category }}">
+    {{ icon('info') }}<span>{{ message }}</span>
+    <button type="button" aria-label="Dismiss" class="dismiss">{{ icon('x') }}</button>
+  </div>
+  {% endfor %}
+  {% endblock %}
+  <main id="main-content" class="container">{% block content %}{% endblock %}</main>
+  <footer class="container">
+    <span>Firewall Security Audit Tool</span>
+    <span>{{ icon('lock') }} No changes are made to your firewall</span>
+  </footer>
+</body>
+</html>

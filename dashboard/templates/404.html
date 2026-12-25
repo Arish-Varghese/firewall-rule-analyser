@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}404 · {{ 'Unknown VDOM' if unknown_vdom else 'Page not found' }} · Firewall Security Audit Tool{% endblock %}
+{% block page_class %}missing{% endblock %}
+{% block actions %}{% endblock %}
+{% block notices %}{% endblock %}
+
+{% block content %}
+<div class="start-layout">
+  <section class="missing-copy">
+    <p class="eyebrow">{{ icon('info') }} Error 404</p>
+    {% if unknown_vdom %}
+    <h1>Unknown VDOM</h1>
+    <p>This virtual domain isn’t in the current audit. Open the results to choose an available domain.</p>
+    {% else %}
+    <h1>Page not <span>found</span></h1>
+    <p>We couldn’t find that page. Check the address or return home to start a firewall audit.</p>
+    {% endif %}
+    <div class="recovery">
+      <a class="btn primary" href="{{ url_for('index') }}">Back to home {{ icon('arrow') }}</a>
+      {% if can_resume %}
+      <a class="sample" href="{{ url_for('results') }}">Return to results {{ icon('arrow') }}</a>
+      {% endif %}
+    </div>
+  </section>
+  <svg class="missing-art" viewBox="0 0 620 400" aria-hidden="true">
+    <g fill="none" stroke="currentColor">
+      <ellipse cx="310" cy="200" rx="286" ry="102" transform="rotate(-18 310 200)" stroke-dasharray="3 7"/>
+      <ellipse cx="310" cy="200" rx="296" ry="112" transform="rotate(-18 310 200)" opacity=".25"/>
+    </g>
+    <g fill="currentColor">
+      <circle cx="58" cy="318" r="6"/><circle cx="553" cy="76" r="6"/>
+    </g>
+    <path d="M144 285V116L47 237h141M549 285V116L452 237h141" stroke="var(--ink)" fill="none" stroke-linejoin="round" stroke-width="28"/>
+    <use href="{{ url_for('static', filename='firewall.svg') }}#layer" transform="translate(310 200) rotate(-65) scale(.76 1.09)"/>
+    <circle cx="310" cy="200" r="9" fill="currentColor"/>
+    <circle class="pulse" cx="310" cy="200" r="16" fill="none" stroke="currentColor"/>
+  </svg>
+</div>
+{% endblock %}
