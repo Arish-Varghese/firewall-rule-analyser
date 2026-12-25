@@ -1,0 +1,89 @@
+! ============================================================
+! SonicWall SonicOS Sample Configuration — HAND-CRAFTED FOR TESTING
+! Do NOT apply to a real device.
+!
+! Format: each access-rule is one line. Fields:
+!   priority  name  from  to  source  destination  protocol  port
+!   action  log  status  comment
+!
+! PLANTED ISSUES (see sample_configs/ANSWER_KEY.md)
+! ──────────────────────────────────────────────────
+! Anomalies
+!   Rule 2  Exact duplicate of rule 1
+!   Rule 3  Redundant vs rule 1  (10.0.1.0/24 ⊂ 10.0.0.0/8, same action)
+!   Rule 4  Shadowed by rule 1   (equal match, action differs)
+!   Rule 7  Correlation with rule 6 (partial overlap, different actions)
+!   Rule 12 Shadowed by rule 9   (192.168.1.5/32 ⊂ any, action differs)
+!
+! Vulnerabilities
+!   Rule 13 Any-any allow                        [Critical]
+!   Rule 9  SSH (22) open to any source          [Critical]
+!   Rule 10 RDP (3389) open to any source        [Critical]
+!   Rule 11 Telnet (23) open to any — cleartext  [Critical/High]
+!   Rule 8  Overly broad port range 1-65535      [High]
+!   Rule 10 Logging disabled                     [Medium]
+!   Rule 3  Logging disabled                     [Medium]
+!   Rule 10 No comment                           [Low]
+!   Rule 15 Rule disabled — stale entry          [Low]
+!   --      No default-deny at end               [High]
+! ============================================================
+
+! SonicWall SonicOS Access Rules Export
+! Device: SonicWall NSA 2700  |  Firmware: SonicOS 7.0.1
+! Exported: 2024-01-15
+
+! Rule 1: Allow LAN HTTP outbound — clean baseline
+access-rule priority 1 name "Allow-LAN-HTTP" from "LAN" to "WAN" source "10.0.0.0/8" destination "any" protocol TCP port 80 action allow log enable status enable comment "Allow LAN HTTP outbound"
+
+! Rule 2: EXACT DUPLICATE of rule 1
+access-rule priority 2 name "Allow-LAN-HTTP-dup" from "LAN" to "WAN" source "10.0.0.0/8" destination "any" protocol TCP port 80 action allow log enable status enable comment "Allow LAN HTTP outbound"
+
+! Rule 3: REDUNDANT vs rule 1 (10.0.1.0/24 ⊂ 10.0.0.0/8, same action allow)
+!         ALSO: logging disabled [Medium]
+access-rule priority 3 name "Allow-DeptA-HTTP" from "LAN" to "WAN" source "10.0.1.0/24" destination "any" protocol TCP port 80 action allow log disable status enable comment "Allow dept-A subnet HTTP"
+
+! Rule 4: SHADOWED by rule 1 (equal src/dst/port, action deny vs allow)
+access-rule priority 4 name "Block-LAN-HTTP" from "LAN" to "WAN" source "10.0.0.0/8" destination "any" protocol TCP port 80 action deny log enable status enable comment "Block HTTP - obsolete policy"
+
+! Rule 5: Allow HTTPS — clean (base for generalisation in rule 14)
+access-rule priority 5 name "Allow-LAN-HTTPS" from "LAN" to "WAN" source "10.0.0.0/8" destination "any" protocol TCP port 443 action allow log enable status enable comment "Allow internal HTTPS outbound"
+
+! Rule 6: Dev subnet to DMZ proxy — clean (base for correlation with rule 7)
+!         src=10.0.0.0/24  dst=172.16.0.0/16  port=8080
+access-rule priority 6 name "Allow-Dev-DMZ-Proxy" from "LAN" to "DMZ" source "10.0.0.0/24" destination "172.16.0.0/16" protocol TCP port 8080 action allow log enable status enable comment "Dev subnet to DMZ proxy port 8080"
+
+! Rule 7: CORRELATION with rule 6
+!         src=10.0.0.0/8  dst=172.16.0.0/24  port=8080
+!         Overlap: src=10.0.0.0/24 dst=172.16.0.0/24 port=8080 (actions differ)
+access-rule priority 7 name "Block-CoreDMZ-8080" from "LAN" to "DMZ" source "10.0.0.0/8" destination "172.16.0.0/24" protocol TCP port 8080 action deny log enable status enable comment "Block access to core DMZ on port 8080"
+
+! Rule 8: OVERLY BROAD PORT RANGE — high TCP ports 1024-65535
+access-rule priority 8 name "Emergency-Full-Access" from "LAN" to "WAN" source "10.0.0.0/8" destination "any" protocol TCP port 1024-65535 action allow log enable status enable comment "Emergency full TCP access - review and remove"
+
+! Rule 9: RISKY — SSH (22) inbound from any source [Critical]
+access-rule priority 9 name "Allow-SSH-Inbound" from "WAN" to "LAN" source "any" destination "10.0.0.1/32" protocol TCP port 22 action allow log enable status enable comment "Allow SSH to firewall management IP"
+
+! Rule 10: RISKY — RDP (3389) inbound from any source [Critical]
+!          ALSO: logging disabled [Medium] + no comment [Low]
+access-rule priority 10 name "Allow-RDP-Inbound" from "WAN" to "LAN" source "any" destination "10.0.0.1/32" protocol TCP port 3389 action allow log disable status enable comment ""
+
+! Rule 11: RISKY — Telnet (23) inbound from any source [Critical]
+!          ALSO: cleartext protocol [High]
+access-rule priority 11 name "Allow-Telnet-Inbound" from "WAN" to "LAN" source "any" destination "10.0.0.1/32" protocol TCP port 23 action allow log enable status enable comment "Allow Telnet management access"
+
+! Rule 12: SHADOWED by rule 9
+!          src=192.168.1.5/32 ⊂ any, same dst/port, action deny ≠ rule 9's allow → never fires
+access-rule priority 12 name "Block-Attacker-SSH" from "WAN" to "LAN" source "192.168.1.5/32" destination "10.0.0.1/32" protocol TCP port 22 action deny log enable status enable comment "Block specific attacker IP from SSH - never fires!"
+
+! Rule 13: ANY-ANY ALLOW [Critical]
+access-rule priority 13 name "TEMP-Emergency-Bypass" from "WAN" to "LAN" source "any" destination "any" protocol any port any action allow log enable status enable comment "TEMP emergency bypass - must be removed"
+
+! Rule 14: GENERALISATION of rule 5
+!          Rule 5: src=10.0.0.0/8 → allow HTTPS
+!          Rule 14: src=0.0.0.0/0 → deny HTTPS  (0.0.0.0/0 ⊃ 10.0.0.0/8, action differs)
+access-rule priority 14 name "Block-HTTPS-AllOthers" from "LAN" to "WAN" source "0.0.0.0/0" destination "any" protocol TCP port 443 action deny log enable status enable comment "Block HTTPS from all other sources"
+
+! Rule 15: DISABLED RULE [Low] — stale FTP rule
+access-rule priority 15 name "FTP-Outbound-Deprecated" from "LAN" to "WAN" source "10.0.0.0/8" destination "any" protocol TCP port 21 action allow log enable status disable comment "FTP outbound - deprecated, pending removal"
+
+! NOTE: No default-deny rule at end → MISSING DEFAULT DENY [High]

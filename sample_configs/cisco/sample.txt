@@ -1,0 +1,77 @@
+! ============================================================
+! Cisco ASA Sample Configuration — HAND-CRAFTED FOR TESTING
+! Do NOT apply to a real device.
+!
+! PLANTED ISSUES (see sample_configs/ANSWER_KEY.md)
+! ──────────────────────────────────────────────────
+! Anomalies
+!   R2  Exact duplicate of R1
+!   R3  Redundant vs R1  (10.0.1.0/24 ⊂ 10.0.0.0/8, same action)
+!   R4  Shadowed by R1   (equal match, action differs)
+!   R7  Correlation with R6 (partial overlap, different actions)
+!   R12 Shadowed by R9   (host 192.168.1.5 ⊂ any, action differs)
+!
+! Vulnerabilities
+!   R8  Any-any allow (permit ip any any)        [Critical]
+!   R9  SSH (22) open to any source              [Critical]
+!   R10 RDP (3389) open to any source            [Critical]
+!   R11 Telnet (23) open to any — cleartext      [Critical/High]
+!   R5  Overly broad port range 1-65535          [High]
+!   --  No explicit deny-all on OUTSIDE_ACL      [High]  missing default deny
+! ============================================================
+
+hostname ASA-LAB-FW
+!
+! ── Inside ACL (applied inbound on the inside / LAN interface) ──────────────
+!
+! R1: Allow LAN HTTP outbound — clean baseline
+access-list INSIDE_ACL extended permit tcp 10.0.0.0 255.0.0.0 any eq 80
+!
+! R2: EXACT DUPLICATE of R1
+access-list INSIDE_ACL extended permit tcp 10.0.0.0 255.0.0.0 any eq 80
+!
+! R3: REDUNDANT vs R1 (10.0.1.0/24 is a subset of 10.0.0.0/8, same action permit)
+access-list INSIDE_ACL extended permit tcp 10.0.1.0 255.255.255.0 any eq 80
+!
+! R4: SHADOWED by R1 (identical match fields: src=10.0.0.0/8, dst=any, port=80;
+!     action is deny vs R1's permit — R4 can never fire)
+access-list INSIDE_ACL extended deny tcp 10.0.0.0 255.0.0.0 any eq 80
+!
+! R5: Allow HTTPS outbound — clean
+access-list INSIDE_ACL extended permit tcp 10.0.0.0 255.0.0.0 any eq 443
+!
+! R6: Dev subnet to DMZ proxy — clean (base for correlation with R7)
+!     src=10.0.0.0/24  dst=172.16.0.0/16  port=8080
+access-list INSIDE_ACL extended permit tcp 10.0.0.0 255.255.255.0 172.16.0.0 255.255.0.0 eq 8080
+!
+! R7: CORRELATION with R6
+!     src=10.0.0.0/8  dst=172.16.0.0/24  port=8080
+!     Overlap region: src=10.0.0.0/24, dst=172.16.0.0/24, port=8080 (actions differ)
+access-list INSIDE_ACL extended deny tcp 10.0.0.0 255.0.0.0 172.16.0.0 255.255.255.0 eq 8080
+!
+! R8: OVERLY BROAD PORT RANGE — permits high TCP ports (1024-65535)
+access-list INSIDE_ACL extended permit tcp 10.0.0.0 255.0.0.0 any range 1024 65535
+!
+! R9: ANY-ANY ALLOW [Critical] — permits all IP traffic in both directions
+access-list INSIDE_ACL extended permit ip any any
+!
+! ── Outside ACL (applied inbound on the outside / WAN interface) ─────────────
+!
+! R10 (outside rule 1): RISKY — SSH (22) inbound from any source [Critical]
+access-list OUTSIDE_ACL extended permit tcp any host 10.0.0.1 eq 22
+!
+! R11 (outside rule 2): RISKY — RDP (3389) inbound from any source [Critical]
+access-list OUTSIDE_ACL extended permit tcp any host 10.0.0.1 eq 3389
+!
+! R12 (outside rule 3): RISKY — Telnet (23) inbound; cleartext protocol [Critical/High]
+access-list OUTSIDE_ACL extended permit tcp any host 10.0.0.1 eq 23
+!
+! R13 (outside rule 4): SHADOWED by outside rule 1 (R10)
+!     src=host 192.168.1.5 (⊂ any), same dst/port, action differs → never fires
+access-list OUTSIDE_ACL extended deny tcp host 192.168.1.5 host 10.0.0.1 eq 22
+!
+! NOTE: No "deny ip any any" at the end of OUTSIDE_ACL → MISSING DEFAULT DENY [High]
+!
+! ── Interface bindings ───────────────────────────────────────────────────────
+access-group INSIDE_ACL in interface inside
+access-group OUTSIDE_ACL in interface outside

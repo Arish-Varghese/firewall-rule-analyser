@@ -1,0 +1,299 @@
+<?xml version="1.0"?>
+<!--
+  SAMPLE OPNsense config.xml — HAND-CRAFTED FOR TESTING ONLY
+  Contains deliberately planted anomalies and vulnerabilities.
+  Do NOT use on a real firewall.
+
+  PLANTED ISSUES (see sample_configs/ANSWER_KEY.md for full details)
+  ───────────────────────────────────────────────────────────────────
+  Anomalies
+    R2  Exact duplicate of R1
+    R3  Redundant vs R1  (10.0.1.0/24 ⊂ 10.0.0.0/8, same action)
+    R4  Shadowed by R1   (equal match fields, action differs)
+    R7  Correlation with R6 (partial overlap, different actions)
+    R14 Generalisation of R5 (superset src 0.0.0.0/0 ⊃ 10.0.0.0/8, action differs)
+    R12 Shadowed by R9   (192.168.1.5/32 ⊂ any, action differs)
+
+  Vulnerabilities
+    R13 Any-any allow                     [Critical]
+    R9  SSH (22) open to any source       [Critical]
+    R10 RDP (3389) open to any source     [Critical]
+    R11 Telnet (23) open to any source    [Critical] + cleartext protocol
+    R8  Overly broad port range 1-65535   [High]
+    R3  Logging disabled                  [Medium]
+    R10 Logging disabled                  [Medium]
+    R10 No description                    [Low]
+    R15 Disabled rule retained            [Low]
+    **  No default-deny at end            [High]
+-->
+<opnsense>
+  <filter>
+
+    <!-- R1: clean baseline rule -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <any/>
+        <port>80</port>
+      </destination>
+      <log/>
+      <descr>Allow internal HTTP outbound</descr>
+    </rule>
+
+    <!-- R2: EXACT DUPLICATE of R1 -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <any/>
+        <port>80</port>
+      </destination>
+      <log/>
+      <descr>Allow internal HTTP outbound</descr>
+    </rule>
+
+    <!-- R3: REDUNDANT vs R1 (10.0.1.0/24 ⊂ 10.0.0.0/8, same action allow)
+              ALSO: logging disabled -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.1.0/24</address>
+      </source>
+      <destination>
+        <any/>
+        <port>80</port>
+      </destination>
+      <descr>Allow dept-A subnet HTTP</descr>
+      <!-- no <log/> element = logging disabled -->
+    </rule>
+
+    <!-- R4: SHADOWED by R1 (equal match fields, but action is block vs pass) -->
+    <rule>
+      <type>block</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <any/>
+        <port>80</port>
+      </destination>
+      <log/>
+      <descr>Block HTTP - obsolete policy</descr>
+    </rule>
+
+    <!-- R5: clean HTTPS rule (used as base for generalisation R14) -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <any/>
+        <port>443</port>
+      </destination>
+      <log/>
+      <descr>Allow internal HTTPS outbound</descr>
+    </rule>
+
+    <!-- R6: clean rule — dev subnet to DMZ proxy (base for correlation with R7) -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/24</address>
+      </source>
+      <destination>
+        <address>172.16.0.0/16</address>
+        <port>8080</port>
+      </destination>
+      <log/>
+      <descr>Dev subnet to DMZ proxy port 8080</descr>
+    </rule>
+
+    <!-- R7: CORRELATION with R6
+              src: 10.0.0.0/8  vs R6 src: 10.0.0.0/24  → neither is subset of other
+              dst: 172.16.0.0/24 vs R6 dst: 172.16.0.0/16 → neither is subset of other
+              Overlap region: src=10.0.0.0/24, dst=172.16.0.0/24, port=8080 (different action) -->
+    <rule>
+      <type>block</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <address>172.16.0.0/24</address>
+        <port>8080</port>
+      </destination>
+      <log/>
+      <descr>Block access to core DMZ on port 8080</descr>
+    </rule>
+
+    <!-- R8: OVERLY BROAD PORT RANGE (1024-65535 = high TCP ports) -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <any/>
+        <port>1024:65535</port>
+      </destination>
+      <log/>
+      <descr>Emergency full TCP access - review and remove</descr>
+    </rule>
+
+    <!-- R9: RISKY SERVICE — SSH (port 22) open to any source [Critical] -->
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <any/>
+      </source>
+      <destination>
+        <address>10.0.0.1</address>
+        <port>22</port>
+      </destination>
+      <log/>
+      <descr>Allow SSH to firewall management IP</descr>
+    </rule>
+
+    <!-- R10: RISKY SERVICE — RDP (3389) open to any source [Critical]
+               ALSO: logging disabled + no description -->
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <any/>
+      </source>
+      <destination>
+        <address>10.0.0.1</address>
+        <port>3389</port>
+      </destination>
+      <!-- no <log/> = logging disabled -->
+      <descr></descr>
+    </rule>
+
+    <!-- R11: RISKY SERVICE — Telnet (23) open to any source [Critical]
+               ALSO: cleartext protocol [High] -->
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <any/>
+      </source>
+      <destination>
+        <address>10.0.0.1</address>
+        <port>23</port>
+      </destination>
+      <log/>
+      <descr>Allow Telnet management access</descr>
+    </rule>
+
+    <!-- R12: SHADOWED by R9 (src 192.168.1.5/32 ⊂ any, same dst/port, action differs) -->
+    <rule>
+      <type>block</type>
+      <interface>wan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>192.168.1.5/32</address>
+      </source>
+      <destination>
+        <address>10.0.0.1</address>
+        <port>22</port>
+      </destination>
+      <log/>
+      <descr>Block specific attacker IP from SSH - never fires!</descr>
+    </rule>
+
+    <!-- R13: ANY-ANY ALLOW [Critical] -->
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>any</protocol>
+      <source>
+        <any/>
+      </source>
+      <destination>
+        <any/>
+      </destination>
+      <log/>
+      <descr>TEMP emergency bypass - must be removed</descr>
+    </rule>
+
+    <!-- R14: GENERALISATION of R5
+               R5 src=10.0.0.0/8 (allow HTTPS); R14 src=0.0.0.0/0 (deny HTTPS)
+               R14's src is a superset of R5's src, different action → Generalisation
+               (In practice: R5 fires first for 10.0.0.0/8, then R14 blocks all others) -->
+    <rule>
+      <type>block</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>0.0.0.0/0</address>
+      </source>
+      <destination>
+        <any/>
+        <port>443</port>
+      </destination>
+      <log/>
+      <descr>Block HTTPS from all other sources</descr>
+    </rule>
+
+    <!-- R15: DISABLED RULE [Low] — would also allow cleartext FTP if enabled -->
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.0.0.0/8</address>
+      </source>
+      <destination>
+        <any/>
+        <port>21</port>
+      </destination>
+      <log/>
+      <disabled/>
+      <descr>FTP outbound - deprecated, pending removal</descr>
+    </rule>
+
+    <!-- NOTE: No catch-all default-deny rule → MISSING DEFAULT DENY [High] -->
+
+  </filter>
+</opnsense>

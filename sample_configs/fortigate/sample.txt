@@ -1,0 +1,310 @@
+# ============================================================
+# FortiGate Sample Configuration — HAND-CRAFTED FOR TESTING
+# Do NOT apply to a real device.
+#
+# PLANTED ISSUES (see sample_configs/ANSWER_KEY.md)
+# ──────────────────────────────────────────────────
+# Anomalies
+#   Policy 2  Exact duplicate of policy 1
+#   Policy 3  Redundant vs policy 1 (DEPT-A ⊂ LAN-NET, same action)
+#   Policy 4  Shadowed by policy 1   (equal match, action differs)
+#   Policy 7  Correlation with policy 6 (partial overlap, different actions)
+#   Policy 12 Shadowed by policy 9   (ATTACKER-IP ⊂ all, action differs)
+#
+# Vulnerabilities
+#   Policy 13 Any-any accept                     [Critical]
+#   Policy 9  SSH open to any source             [Critical]
+#   Policy 10 RDP open to any source             [Critical]
+#   Policy 11 Telnet open to any — cleartext     [Critical/High]
+#   Policy 8  Overly broad port range            [High]
+#   Policy 10 logtraffic disable                 [Medium]
+#   Policy 3  logtraffic disable                 [Medium]
+#   Policy 10 No comments field                  [Low]
+#   Policy 15 Status disabled — stale rule       [Low]
+#   --        No deny-all at end                 [High] missing default deny
+# ============================================================
+
+config firewall address
+    edit "LAN-NET"
+        set subnet 10.0.0.0 255.0.0.0
+    next
+    edit "LAN-DEV"
+        set subnet 10.0.0.0 255.255.255.0
+    next
+    edit "DEPT-A"
+        set subnet 10.0.1.0 255.255.255.0
+    next
+    edit "DMZ-NET"
+        set subnet 172.16.0.0 255.255.0.0
+    next
+    edit "DMZ-CORE"
+        set subnet 172.16.0.0 255.255.255.0
+    next
+    edit "FW-MGMT-IP"
+        set subnet 10.0.0.1 255.255.255.255
+    next
+    edit "ATTACKER-IP"
+        set subnet 192.168.1.5 255.255.255.255
+    next
+    edit "BROAD-SRC"
+        set subnet 0.0.0.0 0.0.0.0
+    next
+end
+
+config firewall service custom
+    edit "PROXY-8080"
+        set protocol TCP
+        set tcp-portrange 8080
+    next
+    edit "ALL-TCP-PORTS"
+        set protocol TCP
+        set tcp-portrange 1024-65535
+    next
+end
+
+config firewall policy
+
+    # ── LAN → WAN policies ──────────────────────────────────────────────────
+
+    # Policy 1: Allow LAN HTTP outbound — clean baseline
+    edit 1
+        set name "Allow-LAN-HTTP"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "LAN-NET"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "HTTP"
+        set logtraffic all
+        set comments "Allow internal HTTP outbound"
+        set status enable
+    next
+
+    # Policy 2: EXACT DUPLICATE of policy 1
+    edit 2
+        set name "Allow-LAN-HTTP-dup"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "LAN-NET"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "HTTP"
+        set logtraffic all
+        set comments "Allow internal HTTP outbound"
+        set status enable
+    next
+
+    # Policy 3: REDUNDANT vs policy 1 (DEPT-A=10.0.1.0/24 ⊂ LAN-NET=10.0.0.0/8)
+    #           ALSO: logtraffic disable [Medium]
+    edit 3
+        set name "Allow-DeptA-HTTP"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "DEPT-A"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "HTTP"
+        set logtraffic disable
+        set comments "Allow dept-A subnet HTTP"
+        set status enable
+    next
+
+    # Policy 4: SHADOWED by policy 1 (same src/dst/service/interfaces, action differs)
+    edit 4
+        set name "Block-LAN-HTTP"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "LAN-NET"
+        set dstaddr "all"
+        set action deny
+        set schedule "always"
+        set service "HTTP"
+        set logtraffic all
+        set comments "Block HTTP - obsolete policy"
+        set status enable
+    next
+
+    # Policy 5: Allow HTTPS — clean (base for generalisation in policy 14)
+    edit 5
+        set name "Allow-LAN-HTTPS"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "LAN-NET"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "HTTPS"
+        set logtraffic all
+        set comments "Allow internal HTTPS outbound"
+        set status enable
+    next
+
+    # Policy 6: Dev subnet to DMZ proxy — clean (base for correlation with policy 7)
+    #           src=LAN-DEV(10.0.0.0/24), dst=DMZ-NET(172.16.0.0/16), port=8080
+    edit 6
+        set name "Allow-Dev-DMZ-Proxy"
+        set srcintf "internal"
+        set dstintf "dmz"
+        set srcaddr "LAN-DEV"
+        set dstaddr "DMZ-NET"
+        set action accept
+        set schedule "always"
+        set service "PROXY-8080"
+        set logtraffic all
+        set comments "Dev subnet to DMZ proxy port 8080"
+        set status enable
+    next
+
+    # Policy 7: CORRELATION with policy 6
+    #           src=LAN-NET(10.0.0.0/8), dst=DMZ-CORE(172.16.0.0/24), port=8080
+    #           Overlap: src=10.0.0.0/24 ∩ 10.0.0.0/8, dst=172.16.0.0/24 ∩ 172.16.0.0/16
+    #           = src=10.0.0.0/24, dst=172.16.0.0/24, port=8080 (actions differ)
+    edit 7
+        set name "Block-CoreDMZ-8080"
+        set srcintf "internal"
+        set dstintf "dmz"
+        set srcaddr "LAN-NET"
+        set dstaddr "DMZ-CORE"
+        set action deny
+        set schedule "always"
+        set service "PROXY-8080"
+        set logtraffic all
+        set comments "Block access to core DMZ on port 8080"
+        set status enable
+    next
+
+    # Policy 8: OVERLY BROAD PORT RANGE — all TCP ports 1-65535
+    edit 8
+        set name "Emergency-Full-Access"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "LAN-NET"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL-TCP-PORTS"
+        set logtraffic all
+        set comments "Emergency full TCP access - review and remove"
+        set status enable
+    next
+
+    # ── WAN → LAN / Mgmt policies ───────────────────────────────────────────
+
+    # Policy 9: RISKY — SSH (22) inbound from any source [Critical]
+    edit 9
+        set name "Allow-SSH-Inbound"
+        set srcintf "wan1"
+        set dstintf "internal"
+        set srcaddr "all"
+        set dstaddr "FW-MGMT-IP"
+        set action accept
+        set schedule "always"
+        set service "SSH"
+        set logtraffic all
+        set comments "Allow SSH to firewall management IP"
+        set status enable
+    next
+
+    # Policy 10: RISKY — RDP (3389) inbound from any source [Critical]
+    #            ALSO: logtraffic disable [Medium] + no comments [Low]
+    edit 10
+        set name "Allow-RDP-Inbound"
+        set srcintf "wan1"
+        set dstintf "internal"
+        set srcaddr "all"
+        set dstaddr "FW-MGMT-IP"
+        set action accept
+        set schedule "always"
+        set service "RDP"
+        set logtraffic disable
+        set comments ""
+        set status enable
+    next
+
+    # Policy 11: RISKY — Telnet (23) inbound from any source [Critical]
+    #            ALSO: cleartext protocol [High]
+    edit 11
+        set name "Allow-Telnet-Inbound"
+        set srcintf "wan1"
+        set dstintf "internal"
+        set srcaddr "all"
+        set dstaddr "FW-MGMT-IP"
+        set action accept
+        set schedule "always"
+        set service "TELNET"
+        set logtraffic all
+        set comments "Allow Telnet management access"
+        set status enable
+    next
+
+    # Policy 12: SHADOWED by policy 9
+    #            src=ATTACKER-IP(192.168.1.5/32) ⊂ all(0.0.0.0/0), same dst/service
+    #            action=deny differs from policy 9's accept → never fires
+    edit 12
+        set name "Block-Attacker-SSH"
+        set srcintf "wan1"
+        set dstintf "internal"
+        set srcaddr "ATTACKER-IP"
+        set dstaddr "FW-MGMT-IP"
+        set action deny
+        set schedule "always"
+        set service "SSH"
+        set logtraffic all
+        set comments "Block specific attacker IP from SSH - never fires!"
+        set status enable
+    next
+
+    # Policy 13: ANY-ANY ACCEPT [Critical]
+    edit 13
+        set name "TEMP-Emergency-Bypass"
+        set srcintf "wan1"
+        set dstintf "internal"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+        set comments "TEMP emergency bypass - must be removed"
+        set status enable
+    next
+
+    # Policy 14: GENERALISATION of policy 5
+    #            Policy 5 src=LAN-NET(10.0.0.0/8) → accept HTTPS
+    #            Policy 14 src=BROAD-SRC(0.0.0.0/0) → deny HTTPS
+    #            BROAD-SRC ⊃ LAN-NET, different action → Generalisation
+    edit 14
+        set name "Block-HTTPS-AllOthers"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "BROAD-SRC"
+        set dstaddr "all"
+        set action deny
+        set schedule "always"
+        set service "HTTPS"
+        set logtraffic all
+        set comments "Block HTTPS from all other sources"
+        set status enable
+    next
+
+    # Policy 15: DISABLED RULE [Low] — stale FTP rule (cleartext if ever re-enabled)
+    edit 15
+        set name "FTP-Outbound-Deprecated"
+        set srcintf "internal"
+        set dstintf "wan1"
+        set srcaddr "LAN-NET"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "FTP"
+        set logtraffic all
+        set comments "FTP outbound - deprecated, pending removal"
+        set status disable
+    next
+
+    # NOTE: No implicit or explicit deny-all policy → MISSING DEFAULT DENY [High]
+
+end
